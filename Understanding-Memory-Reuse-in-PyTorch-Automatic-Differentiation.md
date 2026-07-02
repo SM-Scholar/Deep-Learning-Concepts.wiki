@@ -75,11 +75,17 @@ print(f"Memory reused? {addr1 == addr3}")
 > Running Output
 >
 > Before backward: x.grad = None
+>
 > After first backward: x.grad = tensor([ 0.,  4.,  8., 12.])
+>
 > After second backward: x.grad = tensor([ 1.,  5.,  9., 13.])
+>
 > Memory reused? True
+>
 > After zero_: addr = 140370952333728, same? True
+>
 > After third backward: x.grad = tensor([0.0000, 0.2673, 0.5345, 0.8018])
+>
 > Memory reused? True
 
 The results of the above code execution indicate:  
