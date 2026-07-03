@@ -1,8 +1,8 @@
 —— Personal Research Note
-> [!TIP]
+> [!NOTE]
 > ### Abstract
 >
-> This note presents an experimental investigation into how PyTorch reuses gradient memory ( x.grad ) across multiple backward() calls rather than reallocating it each time, with implications for large-scale training efficiency. Additionally, its design motivations and potential directions for improvement are explored.
+> This note presents an experimental investigation into how PyTorch reuses gradient memory ( `x.grad` ) across multiple `backward()` calls rather than reallocating it each time, with implications for large-scale training efficiency. Additionally, its design motivations and potential directions for improvement are explored.
 
 ## Key Findings
 
@@ -44,35 +44,35 @@ graph LR
     G --> H
 ```
 ## **In-depth Analysis of the Core Memory Management Mechanism**
-
+Experimental Code:
 ```python
 import torch
 
-x = torch.arange(4.0, requires_grad=True)
-print(f"Before backward: x.grad = {x.grad}")  # None
+x = torch.arange( 4.0, requires_grad = True )
+print( f"Before backward: x.grad = { x.grad }" )  # None
 
-y = 2 * torch.dot(x, x)
+y = 2 * torch.dot( x, x )
 y.backward()
-print(f"After first backward: x.grad = {x.grad}")
-addr1 = id(x.grad)
+print( f"After first backward: x.grad = { x.grad }" )
+addr1 = id( x.grad )
 
 y2 = x.sum()
 y2.backward()
-print(f"After second backward: x.grad = {x.grad}")
-addr2 = id(x.grad)
-print(f"Memory reused? {addr1 == addr2}")
+print( f"After second backward: x.grad = { x.grad }" )
+addr2 = id( x.grad )
+print( f"Memory reused? { addr1 == addr2 }" )
 
 x.grad.zero_()
-print(f"After zero_: addr = {id(x.grad)}, same? {id(x.grad) == addr1}")
+print( f"After zero_: addr = { id( x.grad ) }, same? { id(x.grad) == addr1 }" )
 
 y3 = x.norm()
 y3.backward()
-print(f"After third backward: x.grad = {x.grad}")
-addr3 = id(x.grad)
-print(f"Memory reused? {addr1 == addr3}")
+print( f"After third backward: x.grad = { x.grad }" )
+addr3 = id( x.grad )
+print( f"Memory reused? { addr1 == addr3 }" )
 ```
-> [!TIP]
-> Running Output
+> [!NOTE]
+> **Running Output**
 >
 > Before backward: x.grad = None
 >
@@ -93,4 +93,29 @@ The results of the above code execution indicate:
 2. Due to the memory reuse mechanism for `x.grad`, the newly computed `x.grad` is only added to the data already stored at the memory address of the original `x.grad`.  
 3. `zero_()` only resets the data stored at the memory address of `x.grad` to zero, without releasing the memory space.  
 
-※ The reason why `x.grad` has both memory reuse and data accumulation mechanisms is precisely because of the chain rule for partial derivatives: the gradient at the current node is the sum of the data transmitted along different paths reaching that node. This also reflects the conservation of memory resources – there is no need to create additional memory space to store the accumulated sum from each chain; it is only necessary to directly accumulate the data onto `x.grad` at its fixed memory address.
+> [!IMPORTANT]
+>
+> The reason why `x.grad` has both memory reuse and data accumulation mechanisms is precisely because of the chain rule for partial derivatives: the gradient at the current node is the sum of the data transmitted along different paths reaching that node. This also reflects the conservation of memory resources – there is no need to create additional memory space to store the differentiation result from each chain; it is only necessary to directly accumulate the data onto `x.grad` at its fixed memory address.
+
+## Functional Implementation
+```cpp
+using namespace std;
+float *P_grad;
+void new_apply()
+{
+	P_grad = NULL;
+}
+void update_grad( int Size, float input[], float ( *dif )( float x ) )
+{
+	if( P_grad == NULL )
+		P_grad = new float [Size]();
+	for( int i = 0; i < Size; i++ )
+		P_grad[i] += dif( input[i] );
+}
+void clear_grad( int Size )
+{
+	if( P_grad == NULL )
+		// Handle allocation failure
+	fill( P_grad, P_grad + Size, 0.0f );
+}
+```
